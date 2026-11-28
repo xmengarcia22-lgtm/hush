@@ -665,7 +665,7 @@ What stays open:
   minute from each connection. Since release 111 your app sends what it needs for the chats you are not looking at
   through a queue that stops while a fifth of that allowance is left, so that the queue does not get what you do
   yourself refused. A chat list therefore takes a while to connect. In our tests (on one computer, against the
-  release 113 server) that was about 100 seconds for 150 chats on a new device and about 140 seconds for 300 chats on
+  release 113 server) that was about 100 seconds for 150 chats on a new device and about 150 seconds for 300 chats on
   a device that kept its list, and on a new device already 17 seconds for 60 chats, where the app before release 111
   took 2. On a device that kept its list, the top 20 rows of the list it saved come first (in under a second in our
   tests); on a new device they do not, and they were right only about when the whole list was. Until a chat's turn
