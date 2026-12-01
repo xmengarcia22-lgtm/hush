@@ -3,8 +3,8 @@
 // pace-unread.test.js; its text match of the connection's options is a run now, in pace-page-queue.test.js (it needs the
 // built app/adapter.js).
 //  - The order of a cold start. The start's queue sends the chats in the list's order, and at a cold start the live list is
-//    empty. listRank gives a chat's place in the list as last drawn (hush:list:<handle>, the top 90 rows kept in the sealed
-//    store) until the live list is whole; a tap on a kept row tells the connection to send that chat's frames now.
+//    empty. listRank gives a chat's place in the list as last drawn (hush:list:<handle>, kept in the sealed store; every row
+//    since release 114, and only chat rows take a place) until the live list is whole; a tap on a kept row tells the connection to send that chat's frames now.
 //  - chat.base, which gives an old one-on-one chat its base key, was sent for every one-on-one chat at every start. Now a
 //    chat that was done is remembered on the device (hush:base:<handle>, in the sealed store, removed with the account).
 // WHAT IT DOES NOT SEE: the connection and its queue, the screen (a stand-in DOM for the row), the sealed store itself.
@@ -19,7 +19,7 @@ const between = (a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i + a.l
 // ---- the first review's point 1 (2026-11-10): at a cold start the live list is empty, so the queue had no order to follow, and a tap on a kept row hurried nothing ----
 // listRank with the statement that writes the kept list (renderList's own, taken out of it as written): `store` is the sealed store.
 function rankPage(store) {
-  const write = /const j=JSON\.stringify\(rows\.slice\(0,90\)\);if\(lastList\.h!==S\.me\.handle\|\|lastList\.j!==j\)\{[^\n]*?JSON\.parse\(j\)\)\}/.exec(between('async function renderList(){', '\n/* ---------- one search box'));
+  const write = /const j=JSON\.stringify\(rows\);if\(lastList\.h!==S\.me\.handle\|\|lastList\.j!==j\)\{[^\n]*?JSON\.parse\(j\)\)\}/.exec(between('async function renderList(){', '\n/* ---------- one search box'));
   assert.ok(write, 'renderList writes the kept list');
   const body = /^let listSeq=0,.*;$/m.exec(src)[0] + '\n' + between('function listRank(cid){', '\n') + '\nfunction keep(rows){' + write[0] + '}';
   let reads = 0; const S = { me: { handle: 'alice' }, convsLoaded: false, convs: [] };
@@ -31,7 +31,7 @@ const kept = (...ids) => JSON.stringify(ids.map((id) => (id ? { id } : null)));
 
 test('before the live list is whole, a chat\'s place in the queue is its place in the list kept from last time; the kept list is read once, not at every question', () => {
   const P = rankPage({ 'hush:list:alice': kept('c7', 'c2', null, 'c9') });
-  assert.deepEqual(['c7', 'c2', 'c9', 'c1'].map(P.listRank), [0, 1, 3, -1], 'the kept list\'s order; a chat it does not hold has none');
+  assert.deepEqual(['c7', 'c2', 'c9', 'c1'].map(P.listRank), [0, 1, 2, -1], 'the kept list\'s order, chat rows only (release 114, item 74 N5: a row that is no chat\'s, as Message requests and Archived chats, takes no place); a chat it does not hold has none');
   for (let k = 0; k < 50; k++) P.listRank('c2');
   assert.equal(P.reads(), 1, 'the store is read once');
   P.S.convsLoaded = true; assert.equal(P.listRank('c7'), -1, 'once the live list is whole, the live order alone counts');

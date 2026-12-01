@@ -270,7 +270,7 @@ const S={db:null,ids:ls.get('hush:ids',[]),me:null,dir:{},dirReady:false,presenc
   reads:{},typing:{},agg:new Map(),unsubs:[],unsubConvs:null,serverView:false,cache:new Map(),keys:new Map(),chanKeys:new Map(),media:new Map(),
   rendered:null,stick:true,query:'',replyTo:null,editing:null,comp:null,seenLast:new Map(),convsLoaded:false,
   unread:new Map(),unreadKey:new Map(),readWritten:new Map(),pendingJoin:null,mentions:new Map(),ccount:new Map(),comments:[],scheduled:[],future:[],older:[],flushDraft:null,pins:{},verified:{},warned:new Set(),warnShown:false,mediaBlobs:new Map(),prefs:null,showArchived:false,rawPosts:[],purged:new Set(),recCancel:null,audio:null,newBelow:0,contacts:[],contactsReady:false,cnames:new Map(),tab:'chats',badges:{}};
-function applyTheme(){const t=ls.get('hush:theme','light');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t;else delete document.documentElement.dataset.theme}
+function applyTheme(){const t=ls.get('hush:theme','light');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t;else delete document.documentElement.dataset.theme;try{const C=window.Capacitor;if(C&&C.isNativePlatform&&C.isNativePlatform()&&(C.PluginHeaders||[]).some(p=>p.name==='Keyboard'))C.nativePromise('Keyboard','setStyle',{style:t==='dark'?'DARK':t==='light'?'LIGHT':'DEFAULT'}).catch(()=>{})}catch{}} // the iPhone app's Keyboard plugin colours the keys for the whole app (it replaces WebKit's choice, which would follow color-scheme): the theme's, and the iPhone's own with Auto. Its own check, not appOnly(): that is declared far below, and this runs on the next line
 applyTheme();
 
 /* ===== HUSH NAV HISTORY BEGIN ===== */
@@ -396,12 +396,12 @@ function drawRow(m,c){
   return b}
 
 let listSeq=0,lastList={h:'',j:''},listOrder={h:'',m:null};
-function listRank(cid){const h=S.me&&S.me.handle;if(!h||S.convsLoaded)return -1;if(listOrder.h!==h){const rows=ls.get('hush:list:'+h,null);listOrder={h,m:new Map((Array.isArray(rows)?rows:[]).map((m,i)=>[m&&m.id,i]))}}const r=listOrder.m.get(cid);return r===undefined?-1:r} // a chat's place in the list as last drawn, while the live one is still coming: the start's queue follows it
+function listRank(cid){const h=S.me&&S.me.handle;if(!h||S.convsLoaded)return -1;if(listOrder.h!==h){const rows=ls.get('hush:list:'+h,null),ids=(Array.isArray(rows)?rows:[]).filter(m=>m&&m.id).map(m=>m.id);listOrder={h,m:new Map((ids.length?ids:(S.prefs||{}).order||[]).map((x,i)=>[x,i]))}}const r=listOrder.m.get(cid);return r===undefined?-1:r} // a chat's place among the chats of the list as last drawn, while the live one is still coming: the start's queue follows it (the Message requests and Archived chats rows take no place). A device with no chat row saved (a new one) has the first 20 chats' places from the settings (prefs.order, saveOrder)
 async function renderList(){
   const seq=++listSeq,box=$('#threads'),kept=[],tap=(r,m)=>{if(m.k==='req')r.onclick=()=>{if(pendingRequests().length||(S.invites||[]).length)openRequests()};if(m.k==='arch')r.onclick=()=>{S.showArchived=true;setListTitle();renderList()};return r};updateStatus(); // tap: a kept summary row opens what the live one opens, with whatever is in; Message requests only once one is in (its sheet would say there is none)
   const skel=()=>Array.from({length:6},()=>{const r=el('div','thread skel');r.append(el('div','avatar'),el('div','t-main'));r.lastChild.append(el('div','sk1'),el('div','sk2'));return r}),head=()=>{const h=html('button','arch-head',I.back+'<span>Archived chats</span>');h.onclick=()=>{S.showArchived=false;setListTitle();renderList()};return h};
   if(!S.me){box.replaceChildren();return}
-  splashOff('list'); // the list's first draw for an account, rows or not: the shell is the first screen
+  splashOff('list');if(!S.convsLoaded&&S.boot.cache&&!document.hidden){await new Promise(r=>requestAnimationFrame(r));if(seq!==listSeq||!S.me)return} // the list's first draw for an account, rows or not: the shell is the first screen. Once the saved rows are drawn, while the list loads, it is drawn again once a frame, the newest of that frame's draws: each record that comes in would draw every saved row again
   if(!S.convsLoaded&&S.tab==='chats'&&!S.query&&!S.showArchived){const rows=ls.get('hush:list:'+S.me.handle,null),set=S.contactsReady; // the list as last drawn, until the live one is whole (it comes chat by chat): a row stands, with no time limit, until its chat has been in the live list in this start (S.seenLast: its live row takes its place below, and from then on it is as on the live list) or is known gone: the chat watch forgot it or no note names it (S.chatGone), or this account's settings, once read, keep it out of this list. A summary row stands until the live one of its kind has been drawn in this start (S.liveSum), Archived chats not once the settings archive nothing. Once the settings are read a row's pin and muted marks are theirs; its count and line stay as saved
     if(Array.isArray(rows))kept.push(...rows.filter(m=>m&&!(m.id?S.seenLast.has(m.id)||S.chatGone&&S.chatGone(m.id)||set&&(isArchived(m.id)||isChatBlocked(m.id)||clearedAt(m.id)&&!(m.ts>clearedAt(m.id))||m.k==='dm'&&(isBlocked(m.h)||['in','no'].includes((dmInfo(m.id)||{}).req))):S.liveSum&&S.liveSum.has(m.k)||set&&m.k==='arch'&&!P().archived.length)).map(m=>m.id&&set?Object.assign({},m,{p:isPinned(m.id),m:isMuted(m.id)}):m));if(kept.length&&!S.convs.length){if(!S.boot.cache)S.boot.cache=performance.now();box.replaceChildren(...kept.map(m=>tap(drawRow(m),m)));return}}
   if(!S.convsLoaded&&!S.convs.length){box.replaceChildren(...(S.showArchived?[head()]:[]),...skel());return}
@@ -427,9 +427,11 @@ async function renderList(){
     box.append(e)}
   const now=Date.now();
   if(S.query&&items.length)box.append(el('div','menu-label','Chats'));
-  items.forEach((c,i)=>{if(kept.includes(c)){box.append(drawRow(c));return}const m=rowModel(c,pvs[i],now);rows.push(c.ttl||m.x?Object.assign({},m,{s:''}):m);box.append(drawRow(m,c))}); // a chat with a timer, or whose last message disappears, caches no text: it exists at rest nowhere else
-  if(S.convsLoaded&&!arch&&!S.query&&S.tab==='chats'&&!S.call){if(!S.boot.live)S.boot.live=performance.now(); // the whole list as drawn, for the next start; not during a call: its row would come back as "In a call"
-    const j=JSON.stringify(rows.slice(0,90));if(lastList.h!==S.me.handle||lastList.j!==j){lastList={h:S.me.handle,j};listOrder.h='';ls.set('hush:list:'+S.me.handle,JSON.parse(j))}}
+  items.forEach((c,i)=>{if(kept.includes(c)){box.append(drawRow(c));return}const m=rowModel(c,pvs[i],now);rows.push(c.ttl||m.x?Object.assign({},m,{s:''}):m.s.length>100?Object.assign({},m,{s:[...m.s].slice(0,100).join('')}):m);box.append(drawRow(m,c))}); // a chat with a timer, or whose last message disappears, caches no text: it exists at rest nowhere else. Any other keeps the first 100 characters of its line (whole code points), so 300 rows keep the sealed store small; the row drawn has it all
+  if(S.convsLoaded&&!arch&&!S.query&&S.tab==='chats'&&!S.call){if(!S.boot.live)S.boot.live=performance.now(); // the whole list as drawn, every row (the live list holds 300 chats at most, watchInbox), for the next start: a chat not saved has no row to draw and no place in the start's queue; not during a call: its row would come back as "In a call"
+    let ord=S.orderRun;if(!ord||ord.s!==S.liveSum){const w=ls.get('hush:list:'+S.me.handle,null);ord=S.orderRun={s:S.liveSum,go:Array.isArray(w)&&w.some(m=>m&&m.id)}} // the first 20 chats for a new device's start (prefs.order, listRank), from the first whole list of each load on (S.liveSum is new at each start); never from a load that began with no chat row saved (a new device: its first whole list can lack chats still waiting for keys)
+    if(ord.go){const top=rows.filter(m=>m.id).slice(0,20).map(m=>m.id),cur=P().order||[];if(top.length!==cur.length||top.some(x=>!cur.includes(x))){P().order=top;if(!ord.saved){ord.saved=true;saveOrder()}}} // only when the set changed (the queue asks only whether a chat is among them): into this device's copy, and into the vault once a load at most
+    const j=JSON.stringify(rows);if(lastList.h!==S.me.handle||lastList.j!==j){lastList={h:S.me.handle,j};listOrder.h='';ls.set('hush:list:'+S.me.handle,JSON.parse(j))}}
   if(S.query)searchExtras(box,items);
 }
 /* ---------- one search box: chats, messages, people and public channels ----------
@@ -792,7 +794,7 @@ function noteTier(t){
 const ownerCapOld=async cid=>S.me.prev&&S.me.prev.own?b64u(await hkdf(ownIkm(S.me.prev),'hush-cap-v1','owner|'+cid)):null; // the owner key the account's previous secret gave (release 21)
 async function capsFor(cid){ // the keys this device holds for a chat, best first, for the connector to open it with
   let c=S.chatDocs.get(cid);
-  if(!c){const s=await S.db.preview(cid);if(!s.exists)return null;c=chatRec(cid,s.data());S.chatDocs.set(cid,c)}
+  if(!c){const s=await S.db.preview(cid);c=s.exists?chatRec(cid,s.data()):null;if(c)S.chatDocs.set(cid,c);if(S.chatRead)await S.chatRead(cid,c);if(!c)return null} // the chat watch hears of this first read before the open (S.chatRead): a gone chat's row leaves now, not at its turn in the start's queue
   if(typeOf(c)==='dm'){const e=epochOf(c);return [e>0&&await memberCap(c,e),await memberCap(c,0),await dmBaseCapOld(c)].filter(Boolean)} // the base key always lets you back in to heal; after a key change the one from before is tried too
   const shown=await showMeta(c),me=S.me.handle;
   // Named owner only by meta (any admin may rewrite it): the owner key once this connection holds the chat (not counted then)
@@ -3022,7 +3024,9 @@ function applyVault(o){ // what the vault holds, into the page: contacts, pinned
     cleared:Object.fromEntries(Object.entries(pr.cleared&&typeof pr.cleared==='object'?pr.cleared:{}).filter(([,t])=>Number.isFinite(t))),
     secure:pr.secure===true||undefined,tier:TIERS.includes(pr.tier)?pr.tier:undefined,
     dms:Object.fromEntries(Object.entries(pr.dms&&typeof pr.dms==='object'?pr.dms:{}).filter(([cid,i])=>/^d[A-Za-z0-9_-]{22}$/.test(cid)&&i&&typeof i==='object'&&!Array.isArray(i)&&validHandle(i.peer)&&(i.req===undefined||['in','out','ok','no'].includes(i.req))).map(([cid,i])=>[cid,Object.assign({peer:i.peer},i.req?{req:i.req}:{})])), // each one-on-one chat under its person (SPEC.md 5.6): the alias a key change relies on
-    wake:wakeOf(pr.wake),pub:Array.isArray(pr.pub)?pr.pub.filter(x=>typeof x==='string'&&/^[gc][A-Za-z0-9]{12}$/.test(x)):[]}}
+    wake:wakeOf(pr.wake),pub:Array.isArray(pr.pub)?pr.pub.filter(x=>typeof x==='string'&&/^[gc][A-Za-z0-9]{12}$/.test(x)):[],
+    order:Array.isArray(pr.order)?[...new Set(pr.order.filter(x=>typeof x==='string'&&/^(?:[gc][A-Za-z0-9]{12}|d[A-Za-z0-9_-]{22})$/.test(x)))].slice(0,20):[]}; // the first 20 chats of the list as a device last saved them (saveOrder), checked as the server checks a chat id: a new device's start sends them first
+  listOrder.h=''} // listRank works its places out again: one asked before the settings were read had no order to go by
 async function loadContacts(){
   S.contacts=[];S.prefs={pinned:[],muted:{},archived:[]};S.pins={};S.verified={};S.warned=new Set();S.contactsReady=false;S.vaultOk=undefined;rebuildNames();
   if(!S.db)return;const me=S.me.handle;
@@ -3082,6 +3086,20 @@ function saveContacts(keepLogin){ // keepLogin: this save carries a password cha
   }).catch(()=>{if(!job.own){toastErr('That didn\u2019t save. Check your connection and try again.');return}
     const w=vaultWait;vaultWait=Math.min(w*2,60000);setTimeout(()=>{if(!vaultBg&&S.me===id){S.filing=(S.filing||0)+1;try{saveContacts(keep)}finally{S.filing--}}},w)});
   return vaultQ;
+}
+// The first 20 chats' ids (prefs.order, renderList) into the vault as stored now, nothing else changed: read just before the write,
+// never written from this device's copy, so a block or a decline another device saved since this start stays. Sealed as saveContacts
+// seals. A save of the page's own, once a load at most, no word if it fails: its read and its write both wait below the reserve, so
+// they go one after the other (a read at once would leave the write's wait in between), unless a save of the user's lets them go
+// at once (vaultLine), as it does saveContacts' own: the user's save, in line behind it, never waits for the queue.
+function saveOrder(){
+  if(!S.contactsReady||S.vaultOk!==true||S.rekeying||!S.db)return;const id=S.me,me=id.handle,job={bg:true},opt={later:()=>job.bg&&'vault'};vaultLine.add(job);
+  vaultQ=vaultQ.then(async()=>{try{if(S.me!==id||S.rekeying)return;const path=await vaultPath(me),s=await S.db.doc(path).get(opt);if(S.me!==id||S.rekeying||!s.exists)return;const d=s.data(),key=await vaultKey();
+    const o=JSON.parse(dec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(d.iv),additionalData:enc.encode('vault|'+me)},key,unb64(d.ct))));if(S.me!==id||!o||Array.isArray(o))return; // the oldest kind (a list of contacts): left to saveContacts
+    const want=P().order||[],pr=o.prefs&&typeof o.prefs==='object'?o.prefs:{},had=Array.isArray(pr.order)?pr.order:[];if(had.length===want.length&&want.every(x=>had.includes(x)))return;
+    o.prefs=Object.assign({},pr,{order:want});const iv=crypto.getRandomValues(new Uint8Array(12));
+    const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:enc.encode('vault|'+me)},key,enc.encode(JSON.stringify(o)));if(S.me!==id)return;
+    await S.db.doc(path).set({iv:b64(iv),ct:b64(ct),ts:Date.now()},opt)}finally{vaultLine.delete(job)}}).catch(()=>{});
 }
 /* The account's password-box addresses as its settings hold them now. A password changed on another device moves every
    box, and this device reads the settings only when it starts: without this it would go on using the old addresses, and
@@ -3878,7 +3896,7 @@ async function rekeyRun(rec,ui){ // the stages in order; the record is kept from
       for(const n of rec.notes)if(n.p.peer&&/^d/.test(n.p.cid)&&!dmInfo(n.p.cid))setDmInfo(n.p.cid,{peer:n.p.peer}); // every one-on-one chat filed under its person before the ids it derives change
       const cids=[...new Set([...S.convs.map(c=>c.id),...S.chatDocs.keys(),...Object.keys(P().dms||{}),...rec.notes.map(n=>n.p.cid)])];
       for(const cid of cids){let c=S.chatDocs.get(cid)||convById(cid);if(!c){await pause(250);try{c=await freshChan(cid)}catch{continue}} // at most four reads a second
-        else if(typeOf(c)!=='dm'&&c.visibility!=='public'&&!S.db.chatLevel(cid)){const k=S.chatDocs.get(cid);await pause(750);S.chatDocs.delete(cid);let f=null;try{f=await freshChan(cid)}catch{}if(f&&f.meta){c=f;S.chatDocs.set(cid,f)}else if(k)S.chatDocs.set(cid,k)} // a private chat this connection holds no level for (an eviction whose re-open waits, a refused re-open, a list still loading): no watch brings its record, so the kept copy may be the one of before a key change, and a key this stage does not store now cannot be unwrapped once the account's key has changed (the rotate stage would file the chat "locked"). Read once, without the kept copy (capsFor then works from a fresh preview, not from an old member key); a read that fails or brings only the trimmed copy leaves the kept one
+        else if(typeOf(c)!=='dm'&&c.visibility!=='public'&&(typeOf(c)==='group'&&!c.meta||!S.db.chatLevel(cid))){const k=S.chatDocs.get(cid);await pause(750);S.chatDocs.delete(cid);let f=null;try{f=await freshChan(cid)}catch{}if(f&&f.meta){c=f;S.chatDocs.set(cid,f)}else if(k)S.chatDocs.set(cid,k)} // a private chat this connection holds no level for (an eviction whose re-open waits, a refused re-open, a list still loading): no watch brings its record, so the kept copy may be the one of before a key change, and a key this stage does not store now cannot be unwrapped once the account's key has changed (the rotate stage would file the chat "locked"). Read once, without the kept copy (capsFor then works from a fresh preview, not from an old member key); a read that fails or brings only the trimmed copy leaves the kept one. A group held with the trimmed copy (the eviction hook's, its re-open answered after this stage ended the watches) is read too: it names no owner or admins, so an owned group would be filed as a member's and keep the old owner key; a channel's record has no description below admin level, and its roles record names them
         try{const dm=typeOf(c)==='dm',shown=await showMeta(c),owner=shown.owner===h,admin=(shown.admins||[]).includes(h);
           if(!dm&&c.visibility!=='public')await allRaws(c); // every key this device can unwrap goes into the key store: the new key could not open an account-key wrap
           if(owner||admin)await adminSecret(c);
@@ -4684,6 +4702,11 @@ function watchInbox(id,cb){
   // chat whose record the server answers as not there now, if the list as last drawn has its row: its record was there then, so it
   // was deleted; a note's chat with no such row may still be being written, and the note waits as the verdict says, either way.
   const lost=new Set(),absent=new Set();let named=null,capped=false;S.chatGone=cid=>lost.has(cid)||absent.has(cid)&&listRank(cid)>=0||!!named&&!named.has(cid);
+  // The first read of a begun chat's record, before its open (capsFor): no record is a deletion (absent), and a group this device
+  // held a key for and will offer no key at all now (no member key, no admin secret, so no open at admin level either) is lost, the
+  // verdict its copy will give; either leaves the list now. It sends nothing of its own: the copy then settles the chat as before.
+  // Not a one-on-one chat or a public channel (always the watch's own to show), nor a private channel (an account key change keeps one waiting: codeWait)
+  S.chatRead=async(cid,c)=>{try{if(dead||!subs.has(cid))return;if(c){if(typeOf(c)!=='group'||!heldKey(cid)||await convKey(c,epochOf(c))||await adminSecret(c).catch(()=>null)||dead||!subs.has(cid))return;lost.add(cid)}else absent.add(cid);docs.delete(cid);emit()}catch{}};
   S.forgetPointers=forget;
   const un=S.db.collection('inbox/'+h+'/c').limit(500).onSnapshot(async s=>{here=new Set(s.docs.map(d=>d.id));if(here.size>=500)capped=true;
     const seen=new Map(),run=++runs,unsure=new Set(),old=Date.now()-7*864e5,canDrop=()=>S.contactsReady&&S.vaultOk!==false&&!S.rekeying&&!(ls.get('hush:rekey:'+h,null)||{}).stage&&S.dir[h]&&(S.dir[h].kv||1)===(S.me.kv||1); // old: one cutoff for the pass, so a note is a week old in recheck and in the delete line alike
@@ -4787,7 +4810,7 @@ function watchInbox(id,cb){
       waiting.delete(cid);waiting.add(cid); // twenty at a time, taking turns
       S.chatDocs.delete(cid);if(subs.has(cid))S.db.refreshChat(cid).catch(()=>{});else start(cid)}};
   const retryT=setInterval(retry,15000);S.recheckChats=retry; // keys came in from the backup: look now, not at the next tick
-  return()=>{dead=true;S.invites=[];clearInterval(retryT);un();for(const cid of [...subs.keys()])drop(cid);S.chatGone=null}; // what it knew is of this account only
+  return()=>{dead=true;S.invites=[];clearInterval(retryT);un();for(const cid of [...subs.keys()])drop(cid);S.chatGone=null;S.chatRead=null}; // what it knew is of this account only
 }
 /* ---------- voice calls (SPEC.md 16.2) ----------
    One-on-one and audio only, and always through the operator's relay (TURN): this page gathers relay candidates only

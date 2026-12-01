@@ -63,6 +63,7 @@ const b64u = (b) => Buffer.from(b).toString('base64url');
 const offline = () => Object.assign(new Error('offline'), { code: 'offline' });
 
 // One account's page: its own S, sealed store (kept across reloads by passing `store` and `id` again) and connection.
+// `onEvict`: the page's eviction hook, (page, cid) => ..., handed to the adapter only when given (removal-read-trimmed.test.js runs the page's own).
 // `kv`: account key versions to show in the directory as loaded (a dev card counts once the author's key changed).
 async function pageFor(T, handle, o = {}) {
   const store = o.store || new Map(), clock = o.clock || { skew: 0 }, kv = o.kv || {};
@@ -88,7 +89,7 @@ async function pageFor(T, handle, o = {}) {
   S.me = { handle, ...id };
   Object.assign(P, { S, ls, store, spy, id, handle, clock, kv, loadDir: env.loadDir, close: () => S.db && S.db.close() });
   if (!T) return P;
-  const db = createHushAdapter(T.url, { WebSocket, onStatus: noop, evictNow: () => !!S.rekeying, onPower: (cid, held) => { (S.paused || (S.paused = new Set())).add(cid); (spy.power = spy.power || []).push([cid, held]); }, caps: async (cid) => { if (spy.capsFor) return spy.capsFor(cid);
+  const db = createHushAdapter(T.url, { WebSocket, onStatus: noop, evictNow: () => !!S.rekeying, ...(o.onEvict ? { onEvict: (cid) => o.onEvict(P, cid) } : {}), onPower: (cid, held) => { (S.paused || (S.paused = new Set())).add(cid); (spy.power = spy.power || []).push([cid, held]); }, caps: async (cid) => { if (spy.capsFor) return spy.capsFor(cid);
     const s = await db.preview(cid); if (!s.exists) return null;
     const c = P.chatRec(cid, s.data()), a = await P.adminSecret(c).catch(() => null);   // the record through the page's own door, as capsFor reads it (release 108)
     const own = o.owner ? [await P.ownerCap(cid), await P.ownerCapOld(cid)] : []; if (S.rekeying) own.reverse();   // as capsFor: the server knows the old owner key until a device removal replaces it

@@ -26,7 +26,7 @@ test('the page hands the connection its own order and the chat the person waits 
   await P.start();
   const { rank, first } = P.opts();
   assert.equal(typeof rank, 'function', 'connectServer gives the adapter a rank'); assert.equal(typeof first, 'function', 'and a first');
-  assert.deepEqual(['c7', 'c2', 'c9', 'c1'].map(rank), [0, 1, 3, -1], 'no live list yet: the kept list\'s places; a chat it does not hold has none');
+  assert.deepEqual(['c7', 'c2', 'c9', 'c1'].map(rank), [0, 1, 2, -1], 'no live list yet: the kept list\'s places among its chat rows (release 114, item 74 N5: a row that is no chat\'s takes no place); a chat it does not hold has none');
   S.convs = [{ id: 'c9' }, { id: 'c1' }];
   assert.deepEqual(['c9', 'c1', 'c7', 'c2', 'c5'].map(rank), [0, 1, 0, 1, -1], 'a chat the live list holds has its live place; the others their kept one while the live list is not whole');
   S.convsLoaded = true;

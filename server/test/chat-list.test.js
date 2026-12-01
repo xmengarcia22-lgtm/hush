@@ -63,8 +63,8 @@ test('the chat row of a live call reads "In a call" and is redrawn as the call c
 });
 
 // The chat list from the sealed store at start (hush:list:<handle>): the rows as last drawn stand from the first paint
-// until the live list is whole; the live path writes the drawn rows back, write-if-changed, at most 90, no text for a
-// chat with a timer, nothing during a call.
+// until the live list is whole; the live path writes the drawn rows back, write-if-changed, every row (at most 90 before
+// release 114), no text for a chat with a timer, nothing during a call.
 // Release 111 (kept-rows.test.js runs it): no 5-s limit any more; each kept row stands until its chat is in or is known gone, merged
 // with the live rows in their order. The two text pins below follow the new lines; what they check is the same.
 test('renderList draws the cached rows right after the first screen, before the skeleton, and only until the live list is whole', () => {
@@ -77,11 +77,11 @@ test('renderList draws the cached rows right after the first screen, before the 
   assert.doesNotMatch(head, /S\.db&&/);
 });
 
-test('the live path writes the drawn rows back: whole list only, chats tab, no search, no archive view, no call; 90 rows; no text for a timer chat', () => {
+test('the live path writes the drawn rows back: whole list only, chats tab, no search, no archive view, no call; every row, each saved line cut to 100 characters (release 114); no text for a timer chat', () => {
   const tail = lift("items.forEach((c,i)=>{if(kept.includes(c)){box.append(drawRow(c));return}const m=rowModel(c,pvs[i],now);", 'if(S.query)searchExtras');   // release 111: a kept row is drawn as cached, and never into rows
-  assert.match(tail, /rows\.push\(c\.ttl\|\|m\.x\?Object\.assign\(\{\},m,\{s:''\}\):m\);box\.append\(drawRow\(m,c\)\)/, 'the screen gets the text, the cache does not, for a chat with a timer or a disappearing last message');
+  assert.match(tail, /rows\.push\(c\.ttl\|\|m\.x\?Object\.assign\(\{\},m,\{s:''\}\):m\.s\.length>100\?Object\.assign\(\{\},m,\{s:\[\.\.\.m\.s\]\.slice\(0,100\)\.join\(''\)\}\):m\);box\.append\(drawRow\(m,c\)\)/, 'the screen gets the text, the cache does not, for a chat with a timer or a disappearing last message; any other line is cached as its first 100 characters, whole code points (release 114; kept-rows.test.js runs it)');
   assert.match(tail, /if\(S\.convsLoaded&&!arch&&!S\.query&&S\.tab==='chats'&&!S\.call\)\{if\(!S\.boot\.live\)S\.boot\.live=performance\.now\(\);/);
-  assert.match(tail, /const j=JSON\.stringify\(rows\.slice\(0,90\)\);if\(lastList\.h!==S\.me\.handle\|\|lastList\.j!==j\)\{lastList=\{h:S\.me\.handle,j\};listOrder\.h='';ls\.set\('hush:list:'\+S\.me\.handle,JSON\.parse\(j\)\)\}/, 'write-if-changed: a presence tick or a typing dot re-seals nothing; and the start\'s order is read again from what was written (release 111, pace-page.test.js)');
+  assert.match(tail, /const j=JSON\.stringify\(rows\);if\(lastList\.h!==S\.me\.handle\|\|lastList\.j!==j\)\{lastList=\{h:S\.me\.handle,j\};listOrder\.h='';ls\.set\('hush:list:'\+S\.me\.handle,JSON\.parse\(j\)\)\}/, 'write-if-changed: a presence tick or a typing dot re-seals nothing; and the start\'s order is read again from what was written (release 111, pace-page.test.js)');
   assert.match(ui, /\nlet listSeq=0,lastList=\{h:'',j:''\},listOrder=\{h:'',m:null\};\n/);
   const body = lift('async function renderList(){', '\n/* ---------- one search box');
   assert.match(body, /const reqs=arch\?\[\]:pendingRequests\(\),invs=arch\?\[\]:S\.invites\|\|\[\],rows=\[\];/);   // release 108: the row and its count take the held invitations in (invite-hold.test.js)
@@ -208,7 +208,7 @@ test('a cached row tapped before its record came opens the moment it lands, and 
 test('the inventories name the cached list and its timer rule', () => {
   assert.match(lift('/* ===== HUSH STORE BEGIN ===== */', 'const PLAIN_KEYS='), /the chat list as last drawn\n\s*\(titles, last-line text, times, counts; no text from a chat with a timer\)/);
   const spec = readFileSync(new URL('../../SPEC.md', import.meta.url), 'utf8');
-  assert.match(spec, /the chat list as last drawn \(`hush:list:<handle>`: titles, last-line text, times and counts, at most 90 rows, [^\n]*a chat with a message timer, or whose last message disappears, caches no text, and nothing is written during a call\)/);
+  assert.match(spec, /the chat list as last drawn \(`hush:list:<handle>`: titles, last-line text \(its first 100 characters\), times and counts, every row \(up to 300, since release 114; before it at most 90\), [^\n]*a chat with a message timer, or whose last message disappears, caches no text, and nothing is written during a call\)/);
 });
 
 test('the missing-key line names the device for a DM, and the person or the device for a group or channel, unless the channel\'s key history is broken', () => {

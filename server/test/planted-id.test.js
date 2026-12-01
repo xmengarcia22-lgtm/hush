@@ -110,7 +110,7 @@ test('11. the lines themselves, as written: no record is laid over its address a
   const rest = UI.slice(0, at) + UI.slice(at + helper.length);
   assert.deepEqual(rest.match(/chatRec\([^()]*\(\)\)/g), ['chatRec(d.id,d.data())', 'chatRec(cid,s.data())', 'chatRec(cid,s.data())', 'chatRec(cid,s.data())', 'chatRec(c.id,s.data())', 'chatRec(cid,d.data())', 'chatRec(cid,s.data())'], 'the seven doors, in the file\'s order: pubChans (the search\'s public listing; openNewChat\'s until release 111), capsFor, onChatEvicted, freshChan, ensureDmDoc, watchInbox, watchPushCall');
   assert.equal(rest.split('chatRec(').length - 1, 7, 'and nowhere else');
-  for (const [fn, line] of [['capsFor', 'c=chatRec(cid,s.data());S.chatDocs.set(cid,c)}'], ['onChatEvicted', 'if(s.exists)S.chatDocs.set(cid,chatRec(cid,s.data()));else S.chatDocs.delete(cid)'],
+  for (const [fn, line] of [['capsFor', 'c=s.exists?chatRec(cid,s.data()):null;if(c)S.chatDocs.set(cid,c);'], ['onChatEvicted', 'if(s.exists)S.chatDocs.set(cid,chatRec(cid,s.data()));else S.chatDocs.delete(cid)'],   // release 114: capsFor's read is handed to the chat watch before the open (first-read.test.js)
     ['freshChan', "throw new Error('gone');return chatRec(cid,s.data())}"], ['ensureDmDoc', 'if(s.exists){const d=chatRec(c.id,s.data());S.chatDocs.set(c.id,d);'],
     ['pubChans', 'L.rows=s.docs.map(d=>chatRec(d.id,d.data()));'], ['watchInbox', 'const c=d.exists?chatRec(cid,d.data()):null;if(c)noteChatDoc(c);'],
     ['watchPushCall', 'const c=chatRec(cid,s.data());S.chatDocs.set(cid,c);S.previews.set(cid,await showMeta(c))']]) assert.ok(UI.includes(line), fn + ': ' + line);

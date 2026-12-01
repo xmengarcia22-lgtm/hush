@@ -262,6 +262,21 @@ forward-secret, because each key unlocks the keys before it.
   device never opened, is trusted as the device's own, so older keys can still be sealed under the key in it.
 - During a device removal, a key change signed by the account's own replaced key, as that device held it,
   is accepted on that device while the removal runs, so the removal can change the key.
+- A device removal can file a private group you own as one you are only a member of. It then leaves the group's key
+  unchanged, and the removed device keeps the group's owner key and admin secret. That happens when the copy of the
+  group's record the removal works from is the server's trimmed one, which has no owner or admins in it: for
+  instance, the group was closed and opened again during the removal by an owner or admin action on it from the
+  lost device in those seconds, or the removal began while your chat list was still loading. Release 114 narrows
+  this and does not close it. Since release 114 the removal waits 0.75 seconds and reads such a group again, once,
+  when the app held a copy of it; a group it held no copy of is read once, as in release 111. If that read brings
+  the whole record and it names you as the owner, the group is filed as yours and the removal goes on to its key
+  change and its owner-key change. If the read fails, or brings the trimmed copy again, the removal goes on as
+  before release 114. Whoever holds the lost device can bring that about by repeating the action while the removal
+  runs. The summary then says less than what happened: it lists the group, as "Private group" and not by its name,
+  among those where the removed device "can still read new messages", and tells you to ask an admin there. It does
+  not say that the removed device still holds the owner key, and that advice does not shut the device out of a
+  group you own. A private channel is not read again in this way: with the trimmed copy, its owner and admins come
+  from the roles record your device keeps, when that record names an owner.
 - Since release 93b a device refuses a private channel record older than a key change it checked or made (a
   rollback): nothing is sealed and no key is changed from it, and the message names a reload. The same holds
   after an honest restore of the server's database from a backup or a snapshot: a private channel whose key
@@ -548,6 +563,22 @@ What stays open:
 - A request you deleted can come back as a normal chat that can ring you when you use more than one device:
   your app writes a note of its own for the chat, and a device of yours that still holds the older settings
   takes the chat for a normal one and saves that.
+- A block, or a request you deleted, that you saved on one device can be undone by another device of yours.
+  Your devices share one sealed box of settings. A device reads it when the app starts or you log in, and when
+  it saves its settings later, for any reason, it writes its whole copy over the stored one; just before, it
+  reads the stored box again only for the addresses of your login boxes. So a device that started before your
+  block or deletion, and saves after it, puts the settings back without it. It saves when you pin, mute,
+  archive or block there, or change a contact or a setting, among other things, and by itself as well: for
+  one, about a second and a half after it first sees a person's keys, to keep them. From then on the stored
+  settings do not hold your block or deletion, and a device that starts gets them without it; the device you
+  made it on has it until it next starts, and puts it back if it saves again first. The server does not stop
+  this: it cannot read the box, and it takes what is written to the box's address without comparing it with
+  what was there. One save works differently. Since release 114 a device also saves the order of your list's
+  first 20 chats by itself (see "Your app paces itself" under "Other limits"): for that it reads the stored
+  box just before it writes and changes the order alone, so it undoes another device's save only when that
+  save lands between its read and its write. In our tests, on a test server beside the app, that was 0.06 to
+  0.22 seconds; we did not measure it over the internet, where the trip to the server, and a busier app, add
+  to it.
 - If you block a person you have no chat with and later unblock them, and they had started a one-on-one chat
   with you, your app files that chat as a normal one, also with "Send a request first" on.
 - Before it judges a first message your app reads your own profile from the server again. If that read fails
@@ -666,33 +697,81 @@ What stays open:
   through a queue that stops while a fifth of that allowance is left, so that the queue does not get what you do
   yourself refused. A chat list therefore takes a while to connect. In our tests (on one computer, against the
   release 113 server) that was about 100 seconds for 150 chats on a new device and about 150 seconds for 300 chats on
-  a device that kept its list, and on a new device already 17 seconds for 60 chats, where the app before release 111
-  took 2. On a device that kept its list, the top 20 rows of the list it saved come first (in under a second in our
-  tests); on a new device they do not, and they were right only about when the whole list was. Until a chat's turn
-  comes, nothing new arrives in it, a call in it does not ring your app in a browser, and your app shows the row it
-  saved for that chat the last time (its name, last line and unread number as they were then; no line for a chat
-  with disappearing messages).
-  - A new device has no saved rows, so its list fills in only as the queue goes: in our tests with 150 chats it
-    showed 24 rows after 20 seconds and 88 after a minute, where the app before release 111 showed 71 and 141, up to
-    about 70 rows fewer for up to a minute and a half.
-  - Your app saves at most 90 rows of your list. With more than 90 chats, the chats beyond the saved rows appear
-    only as their turn in the queue comes, so for a while your list is shorter than it will be (in our tests with
-    150 chats, up to about 50 rows fewer than the app before release 111 showed at the same moment, for about half a
-    minute; that app first dropped most saved rows, to about 20, then showed the rest sooner); the saved rows
-    themselves stay.
+  a device that kept its list (releases 111 and 114 alike), and on a new device already 17 seconds for 60 chats,
+  where the app before release 111 took 2. On a device that kept its list, the top 20 rows of the list it saved come
+  first (in a second or less in our tests). Since release 114 a new device takes the order of your list's first 20
+  chats from your settings (below), so they come first there too: in our tests in 0.2 to 0.6 seconds at 20 to 300
+  chats, where release 111 had them right only about when the whole list was (about 100 seconds at 150 chats). To
+  make room for them, at 50 to 75 chats a new device has fewer of the other chats connected in its first 20 seconds
+  than release 111 had (at 75 chats after 2 seconds, 21 against 31 to 44), and its whole list can take up to about
+  4 seconds longer. A device that kept a list of 60 chats had fewer of them connected in its first seconds (36
+  against 45 or 46 after 2 seconds, 42 or 43 against 45 or 46 after 5, all 60 by 20 seconds in both); all 60 rows
+  were on screen in both. Until a chat's turn comes, nothing new arrives in it, a call in it does not ring your app in a
+  browser, and your app shows the row it saved for that chat the last time (its name, last line and unread number as
+  they were then; no line for a chat with disappearing messages).
+  - A new device has no saved rows, so its list fills in only as the queue goes. Since release 114 your settings,
+    which only your devices can open, also hold the ids of your list's first 20 chats, written by a device of yours
+    that had the whole list on screen. The server cannot read them. It does see one more read of the settings and
+    at most one more save of them, at most once each time the app starts and only when your list's first 20 are
+    not the 20 that device knew, so it learns that they changed and when; it sees how much the settings changed in
+    size, which goes with how
+    many of the 20 are one-on-one chats (their ids are longer); and on a new device it sees which chats your app
+    asks for first, which are those 20. In our tests with 150 chats a new device with that order showed 40 rows
+    after 20 seconds and about 100 after a minute (release 111: 24 and 87; the app before release 111: 71 and 141).
+    With no order in the settings yet, a new device starts as release 111 did.
+  - Since release 114 your app saves every row of your list, up to 300, each chat's with the first 100 characters of
+    its last line (the "Message requests" and "Archived chats" rows are saved whole, with up to three requesters'
+    names or four chat titles), so a reopened start shows them all at once (in our tests 150 and 300 rows at the
+    first draw, which took under 0.1 seconds). Release 111 saved at most 90 rows: with more than 90 chats, the chats
+    beyond them appeared only as their turn in the queue came, so for a while the list was shorter than it would be.
+    While the list loads, once the saved rows are on screen and while the page is shown, the app draws the list
+    again at most once a screen frame. With 150 to 300 chats, the first 20 rows of a reopened list were right 0.1 to
+    0.3 seconds later than in release 111 in 11 of our 27 pairs of test runs, at the same moment in 12, and earlier
+    in 4.
+  - A saved row keeps its last line and its unread number as they were when it was saved, until the chat's record
+    has come from the server. So if a message was deleted for everyone while your app was closed, the row can still
+    show the first 100 characters of that message at the next start until then; with no connection, for as long as
+    that lasts. That text also stays in the app's sealed store on the device until the list is next saved whole.
+    Release 111 did the same for the 90 rows it saved, with the whole line. No text is saved for a chat with a
+    message timer, or whose last message disappears.
   - Many new chats while your app was closed make the next start slow, and they come last. In our test, after 100
     strangers wrote to you and 10 contacts sent 3 messages each, your contacts' and groups' unread numbers were right
     after about 2 minutes and the whole list after about 7, while you sent a message every 2 to 3 seconds; no request
-    of the app was refused. The app before release 111 had not got there after 12 minutes.
-  - A chat you were removed from, or that was deleted, while the app was closed keeps that saved row until your app
-    hears so from the server. In our tests that took under half a second with 75 chats; with 150 chats, under half a
-    second for a chat in the top 20 rows and up to 27 seconds for chats lower in the list, because your app decides
-    about a chat only when its turn in the queue comes, which is later for a row lower in a longer list. Before
+    of the app was refused. The app before release 111 had not got there after 12 minutes. In release 114's runs
+    of that test a stranger's new chat had its row about half a second after the server sent its record, as in
+    release 111 (the middle one of the 100 after 0.49 to 0.50 seconds, against 0.47 to 0.48), and the slowest of
+    the 100 took 3.9 to 4.5 seconds, against 2.1 to 3.8 in release 111.
+  - When the server refuses the app's requests because your address has used up its server time, the list takes
+    much longer, and release 114 was slower there in the one pair of runs we made: with 251 chats on a device that
+    kept its list, against a test server that gave the address a hundredth of the usual server time, every chat
+    was in the list after 628 seconds in release 114 and 578 in release 111 (a test without a browser).
+  - A chat that was deleted, or a private group you were removed from, while the app was closed keeps that saved row
+    until your app hears so from the server. Since release 114 the row goes at the first read of the chat's record;
+    for a group you were removed from, when your device held a key of the group and that read shows a current key it
+    cannot open and no admin secret it can open. In our tests, which removed and deleted groups in the first 51 rows
+    of the list, that was within half a second with 75, 150 and 300 chats. In release 111 that took up to 27 seconds
+    for chats lower in the list, because the app decided about a chat only when its turn in the queue came. Before
     release 111 all saved rows went at once, 5 seconds after they were drawn or, if no chat had come in from the
     server by then, as soon as one did, whether or not their chats were still there (after 6 seconds with 75 chats
-    and 17 with 150 in the same tests). A chat you are removed from while the list loads keeps its row until its turn
-    in the queue comes again: in our tests, after a removal 3 seconds into the start, the row went 28 to 29 seconds
-    after the start (before release 111: 7 seconds with 75 chats, 17 with 150).
+    and 17 with 150 in the same tests). Two kinds of chat are not covered by the change in release 114, and we have
+    measured neither. A private channel you were removed from: its saved row stays until the channel's turn in the
+    queue comes or, if your account has ever replaced its keys, until the whole list has loaded, as in release 111.
+    A group you were removed from whose current key your device can still open: its row stays until the group's
+    turn in the queue comes. The same holds when it can still open an admin secret of the group and your account is
+    not secured; on a secured account the device still opens that group as an admin, and it stays in your list.
+    Release 111 saved only 90 rows, so a chat below them had no saved row to show; release 114 saves every row, so
+    the row of such a channel or group that sits below the 90th can now stay on screen until then, where release 111
+    showed none.
+    A chat you are removed from while the list loads keeps its row until its turn in the queue comes again:
+    in our tests, after a removal 3 seconds into the start, the row went 16 seconds after the start with 75 chats and
+    28 with 150 or 300, in releases 111 and 114 alike (before release 111: 7 seconds with 75 chats, 17 with 150).
+  - Low in a long list, release 114 can show the row of a chat that is gone where release 111 showed none. We have
+    not measured this. On a list of more than about 130 chats, a chat that was deleted, or that you were removed
+    from, while the app was closed, and that sits below about the 130th row, keeps its saved row on screen at the
+    next start (its name and the first 100 characters of its last line) until its turn in the queue comes, which can
+    be a minute or more. The app reads the records of about the first 130 chats in the first second of a start, and
+    the others only as the queue goes. That is as in release 111, but release 111 saved only 90 rows, so it had no
+    row to show for such a chat. No test of ours removed or deleted a chat that low, so we have no number for it.
   - Messages arriving in the chat you have open make your app answer: it writes that you read them, and it notes the
     chat's newest message. Since release 111 it does each at most once a second, however fast messages come. In our
     tests, with someone posting 1.5, 2 or 3 messages a second into the open chat for two minutes while a list of 150
